@@ -1,17 +1,27 @@
 {
-	"geode": "{{ geode }}",
+	"geode": "4.0.0",
 	"gd": {
-		"win": "2.2091",
-		"android": "2.2091",
-		"mac": "2.2091",
-		"ios": "2.2091"
+		"win": "2.2074",
+		"android": "2.2074",
+		"mac": "2.2074"
 	},
-	"id": "{{ id }}",
-	"name": "{{ name }}",
-	"version": "{{ version }}",
-	"developer": "{{ developer }}",
-	"description": "{{ description }}",
-	"dependencies": {
-		"geode.node-ids": ">=v1.23.3"
+	"version": "v1.0.0",
+	"id": "yourname.frame-window-counter",
+	"name": "Frame Window Counter",
+	"developer": "yourname",
+	"description": "Shows the physics frame of every jump and the frames since the previous click.",
+	"settings": {
+		"show-label": {
+			"type": "bool",
+			"name": "Show frame label",
+			"description": "Show the jump frame counter on screen.",
+			"default": true
+		},
+		"log-to-console": {
+			"type": "bool",
+			"name": "Log to console",
+			"description": "Also print every jump frame to the Geode log.",
+			"default": false
+		}
 	}
 }
