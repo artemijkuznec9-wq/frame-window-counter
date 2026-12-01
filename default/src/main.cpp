@@ -24,12 +24,13 @@ namespace {
 }
 
 class $modify(FWCBaseLayer, GJBaseGameLayer) {
-    // Вызывается на каждый физический шаг (учитывает TPS-байпас)
-    void processCommands(float dt) {
-        if (typeinfo_cast<PlayLayer*>(this)) {
+    // Вызывается на каждый физический шаг (учитывает TPS-байпас).
+    // В GD 2.2081 у функции три аргумента; полушаги (isHalfTick) не считаем.
+    void processCommands(float dt, bool isHalfTick, bool isLastTick) {
+        if (!isHalfTick && typeinfo_cast<PlayLayer*>(this)) {
             g_step++;
         }
-        GJBaseGameLayer::processCommands(dt);
+        GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
     }
 
     // Вызывается, когда игра обрабатывает нажатие/отпускание кнопки
