@@ -5,34 +5,87 @@
 		"android": "2.2091",
 		"mac": "2.2091"
 	},
-	"version": "v1.0.0",
+	"version": "v2.0.0",
 	"id": "yourname.auto-level-builder",
 	"name": "Auto Level Builder",
 	"developer": "yourname",
-	"description": "Builds a cube section for you in the editor with one button.",
+	"description": "Builds sections in the editor with one button: 12 difficulties up to Silent and Impossible, 7 game modes plus Mixed, speeds, decor and music.",
 	"settings": {
 		"difficulty": {
 			"type": "string",
 			"name": "Difficulty",
-			"description": "How tight the gaps between obstacles are.",
+			"description": "How tight the obstacles are. Silent is extreme, Impossible is unbeatable by design.",
 			"default": "Normal",
-			"one-of": ["Easy", "Normal", "Hard", "Insane"]
+			"one-of": ["Easy", "Normal", "Hard", "Harder", "Insane", "Easy Demon", "Medium Demon", "Hard Demon", "Insane Demon", "Extreme Demon", "Silent", "Impossible"]
+		},
+		"mode": {
+			"type": "string",
+			"name": "Game mode",
+			"description": "Which game mode to build. Mixed switches between all modes with portals.",
+			"default": "Cube",
+			"one-of": ["Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Mixed"]
+		},
+		"speed": {
+			"type": "string",
+			"name": "Speed",
+			"description": "Speed portal placed at the start. Gaps scale with speed.",
+			"default": "1x",
+			"one-of": ["0.5x", "1x", "2x", "3x", "4x"]
 		},
 		"length": {
 			"type": "int",
 			"name": "Length (patterns)",
-			"description": "How many obstacle patterns to place.",
+			"description": "How many obstacle patterns or columns to place.",
 			"default": 20,
 			"min": 5,
-			"max": 200
+			"max": 300
 		},
 		"seed": {
 			"type": "int",
 			"name": "Seed (0 = random)",
-			"description": "Same seed gives the same build.",
+			"description": "The same seed and settings give the same build.",
 			"default": 0,
 			"min": 0,
 			"max": 999999
+		},
+		"orbs": {
+			"type": "bool",
+			"name": "Orb patterns",
+			"description": "Add yellow orb jumps in cube-like modes.",
+			"default": true
+		},
+		"pads": {
+			"type": "bool",
+			"name": "Pad patterns",
+			"description": "Add yellow pad jumps in cube-like modes.",
+			"default": true
+		},
+		"steps": {
+			"type": "bool",
+			"name": "Platform patterns",
+			"description": "Add raised block platforms in cube-like modes.",
+			"default": true
+		},
+		"decor": {
+			"type": "bool",
+			"name": "Auto decor",
+			"description": "Add hanging block columns far above the playable area.",
+			"default": true
+		},
+		"decor-density": {
+			"type": "int",
+			"name": "Decor density (%)",
+			"description": "How many decor columns to add.",
+			"default": 40,
+			"min": 0,
+			"max": 100
+		},
+		"music": {
+			"type": "string",
+			"name": "Music",
+			"description": "Change the level's official song after building.",
+			"default": "Keep",
+			"one-of": ["Keep", "Random official", "Match difficulty"]
 		}
 	}
 }
