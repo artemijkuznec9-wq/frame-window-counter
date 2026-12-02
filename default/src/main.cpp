@@ -1,83 +1,99 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/GJBaseGameLayer.hpp>
-#include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/EditorUI.hpp>
+#include <random>
 
 using namespace geode::prelude;
 
-// Состояние текущей попытки (в игре одновременно активен один PlayLayer)
 namespace {
-    int g_step = 0;          // номер текущего физического шага (кадра) в попытке
-    int g_lastJumpStep = -1; // кадр предыдущего клика
-    int g_jumpCount = 0;     // сколько кликов в этой попытке
-    CCLabelBMFont* g_label = nullptr;
+    constexpr int ID_BLOCK = 1;
+    constexpr int ID_SPIKE = 8;
+    constexpr float GROUND_Y = 105.f; // центр первой строки блоков
 
-    void updateLabel(std::string const& text) {
-        if (g_label) g_label->setString(text.c_str());
-    }
+    struct Diff {
+        float gapMin, gapMax;
+        int wSingle, wDouble, wTriple, wBlock;
+    };
 
-    void resetState() {
-        g_step = 0;
-        g_lastJumpStep = -1;
-        g_jumpCount = 0;
-        updateLabel("Frame: 0");
+    Diff getDiff(std::string const& name) {
+        if (name == "Easy")   return {330.f, 420.f, 70, 30, 0, 0};
+        if (name == "Hard")   return {210.f, 300.f, 25, 30, 25, 20};
+        if (name == "Insane") return {180.f, 240.f, 15, 25, 30, 30};
+        return {270.f, 360.f, 40, 40, 10, 10}; // Normal
     }
 }
 
-class $modify(FWCBaseLayer, GJBaseGameLayer) {
-    // Вызывается на каждый физический шаг (учитывает TPS-байпас).
-    // В GD 2.2081 у функции три аргумента; полушаги (isHalfTick) не считаем.
-    void processCommands(float dt, bool isHalfTick, bool isLastTick) {
-        if (!isHalfTick && typeinfo_cast<PlayLayer*>(this)) {
-            g_step++;
-        }
-        GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
-    }
-
-    // Вызывается, когда игра обрабатывает нажатие/отпускание кнопки
-    void handleButton(bool down, int button, bool isPlayer1) {
-        GJBaseGameLayer::handleButton(down, button, isPlayer1);
-
-        if (!down || button != 1) return; // 1 = кнопка прыжка
-        if (!typeinfo_cast<PlayLayer*>(this)) return;
-        if (!Mod::get()->getSettingValue<bool>("show-label")) return;
-
-        g_jumpCount++;
-        int delta = g_lastJumpStep < 0 ? 0 : g_step - g_lastJumpStep;
-        g_lastJumpStep = g_step;
-
-        auto text = fmt::format("Jump #{}: frame {} (+{})", g_jumpCount, g_step, delta);
-        updateLabel(text);
-
-        if (Mod::get()->getSettingValue<bool>("log-to-console")) {
-            log::info("{}", text);
-        }
-    }
-};
-
-class $modify(FWCPlayLayer, PlayLayer) {
-    void setupHasCompleted() {
-        PlayLayer::setupHasCompleted();
+class $modify(ALBEditorUI, EditorUI) {
+    bool init(LevelEditorLayer* layer) {
+        if (!EditorUI::init(layer)) return false;
 
         auto winSize = CCDirector::get()->getWinSize();
-        auto label = CCLabelBMFont::create("Frame: 0", "bigFont.fnt");
-        label->setScale(0.4f);
-        label->setAnchorPoint({0.f, 1.f});
-        label->setPosition({8.f, winSize.height - 8.f});
-        label->setOpacity(200);
-        label->setZOrder(100);
-        m_uiLayer->addChild(label);
-
-        g_label = label;
-        resetState();
+        auto spr = ButtonSprite::create("Build");
+        auto btn = CCMenuItemSpriteExtra::create(
+            spr, this, menu_selector(ALBEditorUI::onAutoBuild)
+        );
+        auto menu = CCMenu::create();
+        menu->addChild(btn);
+        menu->setPosition({winSize.width - 60.f, winSize.height - 30.f});
+        this->addChild(menu, 100);
+        return true;
     }
 
-    void resetLevel() {
-        PlayLayer::resetLevel();
-        resetState();
-    }
+    void onAutoBuild(CCObject*) {
+        auto lel = m_editorLayer;
+        if (!lel) return;
 
-    void onQuit() {
-        g_label = nullptr;
-        PlayLayer::onQuit();
+        auto mod = Mod::get();
+        auto diff = getDiff(mod->getSettingValue<std::string>("difficulty"));
+        int count = static_cast<int>(mod->getSettingValue<int64_t>("length"));
+        auto seedSetting = mod->getSettingValue<int64_t>("seed");
+
+        std::mt19937 rng(seedSetting != 0
+            ? static_cast<unsigned>(seedSetting)
+            : std::random_device{}());
+
+        // начинаем после последнего объекта на уровне
+        float x = 300.f;
+        if (lel->m_objects) {
+            for (auto* obj : CCArrayExt<GameObject*>(lel->m_objects)) {
+                x = std::max(x, obj->getPositionX() + 300.f);
+            }
+        }
+
+        std::uniform_real_distribution<float> gapDist(diff.gapMin, diff.gapMax);
+        int totalW = diff.wSingle + diff.wDouble + diff.wTriple + diff.wBlock;
+        std::uniform_int_distribution<int> pick(0, totalW - 1);
+
+        int placed = 0;
+        for (int i = 0; i < count; i++) {
+            int r = pick(rng);
+            float width = 30.f;
+
+            if (r < diff.wSingle) {
+                lel->createObject(ID_SPIKE, {x, GROUND_Y}, false);
+                placed += 1;
+            } else if (r < diff.wSingle + diff.wDouble) {
+                lel->createObject(ID_SPIKE, {x, GROUND_Y}, false);
+                lel->createObject(ID_SPIKE, {x + 30.f, GROUND_Y}, false);
+                width = 60.f;
+                placed += 2;
+            } else if (r < diff.wSingle + diff.wDouble + diff.wTriple) {
+                for (int k = 0; k < 3; k++) {
+                    lel->createObject(ID_SPIKE, {x + 30.f * k, GROUND_Y}, false);
+                }
+                width = 90.f;
+                placed += 3;
+            } else {
+                lel->createObject(ID_BLOCK, {x, GROUND_Y}, false);
+                lel->createObject(ID_SPIKE, {x + 30.f, GROUND_Y}, false);
+                width = 60.f;
+                placed += 2;
+            }
+            x += width + gapDist(rng);
+        }
+
+        Notification::create(
+            fmt::format("Built {} objects", placed),
+            NotificationIcon::Success
+        )->show();
     }
 };
