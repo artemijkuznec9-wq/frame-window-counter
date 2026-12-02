@@ -6,22 +6,33 @@
 		"mac": "2.2091"
 	},
 	"version": "v1.0.0",
-	"id": "yourname.frame-window-counter",
-	"name": "Frame Window Counter",
+	"id": "yourname.auto-level-builder",
+	"name": "Auto Level Builder",
 	"developer": "yourname",
-	"description": "Shows the physics frame of every jump and the frames since the previous click.",
+	"description": "Builds a cube section for you in the editor with one button.",
 	"settings": {
-		"show-label": {
-			"type": "bool",
-			"name": "Show frame label",
-			"description": "Show the jump frame counter on screen.",
-			"default": true
+		"difficulty": {
+			"type": "string",
+			"name": "Difficulty",
+			"description": "How tight the gaps between obstacles are.",
+			"default": "Normal",
+			"one-of": ["Easy", "Normal", "Hard", "Insane"]
 		},
-		"log-to-console": {
-			"type": "bool",
-			"name": "Log to console",
-			"description": "Also print every jump frame to the Geode log.",
-			"default": false
+		"length": {
+			"type": "int",
+			"name": "Length (patterns)",
+			"description": "How many obstacle patterns to place.",
+			"default": 20,
+			"min": 5,
+			"max": 200
+		},
+		"seed": {
+			"type": "int",
+			"name": "Seed (0 = random)",
+			"description": "Same seed gives the same build.",
+			"default": 0,
+			"min": 0,
+			"max": 999999
 		}
 	}
 }
