@@ -5,87 +5,127 @@
 		"android": "2.2091",
 		"mac": "2.2091"
 	},
-	"version": "v2.0.0",
-	"id": "yourname.auto-level-builder",
-	"name": "Auto Level Builder",
+	"version": "v1.0.0",
+	"id": "yourname.fake-stream-chat",
+	"name": "Fake Stream Chat",
 	"developer": "yourname",
-	"description": "Builds sections in the editor with one button: 12 difficulties up to Silent and Impossible, 7 game modes plus Mixed, speeds, decor and music.",
+	"description": "A fake streamer chat in the corner of the screen that reacts to your deaths, progress, new bests and level completions.",
 	"settings": {
-		"difficulty": {
-			"type": "string",
-			"name": "Difficulty",
-			"description": "How tight the obstacles are. Silent is extreme, Impossible is unbeatable by design.",
-			"default": "Normal",
-			"one-of": ["Easy", "Normal", "Hard", "Harder", "Insane", "Easy Demon", "Medium Demon", "Hard Demon", "Insane Demon", "Extreme Demon", "Silent", "Impossible"]
+		"enabled": {
+			"type": "bool",
+			"name": "Enabled",
+			"description": "Show the fake chat in levels.",
+			"default": true
 		},
-		"mode": {
+		"position": {
 			"type": "string",
-			"name": "Game mode",
-			"description": "Which game mode to build. Mixed switches between all modes with portals.",
-			"default": "Cube",
-			"one-of": ["Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Mixed"]
+			"name": "Position",
+			"description": "Which side of the screen the chat sits on.",
+			"default": "Left",
+			"one-of": ["Left", "Right"]
 		},
-		"speed": {
-			"type": "string",
-			"name": "Speed",
-			"description": "Speed portal placed at the start. Gaps scale with speed.",
-			"default": "1x",
-			"one-of": ["0.5x", "1x", "2x", "3x", "4x"]
-		},
-		"length": {
+		"offset-y": {
 			"type": "int",
-			"name": "Length (patterns)",
-			"description": "How many obstacle patterns or columns to place.",
-			"default": 20,
-			"min": 5,
+			"name": "Height from bottom",
+			"description": "Move the chat up or down.",
+			"default": 60,
+			"min": 0,
 			"max": 300
 		},
-		"seed": {
+		"language": {
+			"type": "string",
+			"name": "Language",
+			"description": "Language of the chat messages. Mixed uses both.",
+			"default": "English",
+			"one-of": ["English", "Русский", "Mixed"]
+		},
+		"chatter": {
+			"type": "string",
+			"name": "Idle chatter",
+			"description": "How often viewers write random messages.",
+			"default": "Normal",
+			"one-of": ["Off", "Rare", "Normal", "Spam"]
+		},
+		"viewers": {
+			"type": "string",
+			"name": "Stream size",
+			"description": "How many viewers you start with.",
+			"default": "Medium",
+			"one-of": ["Small", "Medium", "Huge"]
+		},
+		"lines": {
 			"type": "int",
-			"name": "Seed (0 = random)",
-			"description": "The same seed and settings give the same build.",
-			"default": 0,
-			"min": 0,
-			"max": 999999
+			"name": "Visible lines",
+			"description": "How many messages are shown at once.",
+			"default": 7,
+			"min": 3,
+			"max": 12
 		},
-		"orbs": {
-			"type": "bool",
-			"name": "Orb patterns",
-			"description": "Add yellow orb jumps in cube-like modes.",
-			"default": true
+		"scale": {
+			"type": "float",
+			"name": "Scale",
+			"description": "Size of the chat.",
+			"default": 1.0,
+			"min": 0.5,
+			"max": 2.0
 		},
-		"pads": {
-			"type": "bool",
-			"name": "Pad patterns",
-			"description": "Add yellow pad jumps in cube-like modes.",
-			"default": true
-		},
-		"steps": {
-			"type": "bool",
-			"name": "Platform patterns",
-			"description": "Add raised block platforms in cube-like modes.",
-			"default": true
-		},
-		"decor": {
-			"type": "bool",
-			"name": "Auto decor",
-			"description": "Add hanging block columns far above the playable area.",
-			"default": true
-		},
-		"decor-density": {
+		"opacity": {
 			"type": "int",
-			"name": "Decor density (%)",
-			"description": "How many decor columns to add.",
-			"default": 40,
-			"min": 0,
+			"name": "Opacity (%)",
+			"description": "How see-through the chat is.",
+			"default": 90,
+			"min": 20,
 			"max": 100
 		},
-		"music": {
+		"life": {
+			"type": "float",
+			"name": "Message lifetime (s)",
+			"description": "How long a message stays before it fades.",
+			"default": 12.0,
+			"min": 4.0,
+			"max": 30.0
+		},
+		"background": {
+			"type": "bool",
+			"name": "Dark background",
+			"description": "Draw a dark strip behind every message.",
+			"default": true
+		},
+		"viewer-counter": {
+			"type": "bool",
+			"name": "LIVE viewer counter",
+			"description": "Show a LIVE label with a changing viewer count above the chat.",
+			"default": true
+		},
+		"react-death": {
+			"type": "bool",
+			"name": "React to deaths",
+			"description": "Chat reacts when you die, including same-spot deaths and new bests.",
+			"default": true
+		},
+		"react-milestones": {
+			"type": "bool",
+			"name": "React to progress",
+			"description": "Chat reacts at 25, 50, 75, 90, 95 and 99 percent.",
+			"default": true
+		},
+		"react-complete": {
+			"type": "bool",
+			"name": "React to completion",
+			"description": "Chat goes wild when you beat the level.",
+			"default": true
+		},
+		"donations": {
+			"type": "bool",
+			"name": "Fake donations",
+			"description": "Gold donation messages after beating a level.",
+			"default": true
+		},
+		"custom-lines": {
 			"type": "string",
-			"name": "Music",
-			"description": "Change the level's official song after building.",
-			"default": "Keep",
-			"one-of": ["Keep", "Random official", "Match difficulty"]
+			"name": "Your own messages",
+			"description": "Extra idle messages, separated by the | character.",
+			"default": ""
 		}
 	}
 }
