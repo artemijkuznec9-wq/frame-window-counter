@@ -6,126 +6,63 @@
 		"mac": "2.2091"
 	},
 	"version": "v1.0.0",
-	"id": "yourname.fake-stream-chat",
-	"name": "Fake Stream Chat",
+	"id": "yourname.frameforge",
+	"name": "FrameForge",
 	"developer": "yourname",
-	"description": "A fake streamer chat in the corner of the screen that reacts to your deaths, progress, new bests and level completions.",
+	"description": "Frame accurate macro recorder and replayer with automatic TPS and FPS detection, desync warnings, a macro library and click statistics. Progress is not saved while a macro plays.",
 	"settings": {
 		"enabled": {
 			"type": "bool",
 			"name": "Enabled",
-			"description": "Show the fake chat in levels.",
+			"description": "Turn FrameForge on or off.",
 			"default": true
 		},
-		"position": {
-			"type": "string",
-			"name": "Position",
-			"description": "Which side of the screen the chat sits on.",
-			"default": "Left",
-			"one-of": ["Left", "Right"]
+		"show-hud": {
+			"type": "bool",
+			"name": "Status line",
+			"description": "Show mode, step, TPS and FPS at the top of the screen.",
+			"default": true
 		},
-		"offset-y": {
+		"safe-mode": {
+			"type": "bool",
+			"name": "Safe mode",
+			"description": "Do not save level progress while a macro is replaying. Keep this on.",
+			"default": true
+		},
+		"count-mode": {
+			"type": "string",
+			"name": "Step counting",
+			"description": "Which physics ticks count as one step. If replays desync, try another option and record again.",
+			"default": "Full ticks",
+			"one-of": ["Full ticks", "All ticks", "Last ticks"]
+		},
+		"check-interval": {
 			"type": "int",
-			"name": "Height from bottom",
-			"description": "Move the chat up or down.",
-			"default": 60,
+			"name": "Position check interval (steps)",
+			"description": "How often the player position is recorded for desync detection. 0 turns it off.",
+			"default": 30,
 			"min": 0,
-			"max": 300
+			"max": 600
 		},
-		"language": {
-			"type": "string",
-			"name": "Language",
-			"description": "Language of the chat messages. Mixed uses both.",
-			"default": "English",
-			"one-of": ["English", "Русский", "Mixed"]
-		},
-		"chatter": {
-			"type": "string",
-			"name": "Idle chatter",
-			"description": "How often viewers write random messages.",
-			"default": "Normal",
-			"one-of": ["Off", "Rare", "Normal", "Spam"]
-		},
-		"viewers": {
-			"type": "string",
-			"name": "Stream size",
-			"description": "How many viewers you start with.",
-			"default": "Medium",
-			"one-of": ["Small", "Medium", "Huge"]
-		},
-		"lines": {
-			"type": "int",
-			"name": "Visible lines",
-			"description": "How many messages are shown at once.",
-			"default": 7,
-			"min": 3,
-			"max": 12
-		},
-		"scale": {
+		"desync-tolerance": {
 			"type": "float",
-			"name": "Scale",
-			"description": "Size of the chat.",
-			"default": 1.0,
+			"name": "Desync tolerance (units)",
+			"description": "How far the player may drift from the recording before a desync warning shows.",
+			"default": 8.0,
 			"min": 0.5,
-			"max": 2.0
+			"max": 200.0
 		},
-		"opacity": {
-			"type": "int",
-			"name": "Opacity (%)",
-			"description": "How see-through the chat is.",
-			"default": 90,
-			"min": 20,
-			"max": 100
-		},
-		"life": {
-			"type": "float",
-			"name": "Message lifetime (s)",
-			"description": "How long a message stays before it fades.",
-			"default": 12.0,
-			"min": 4.0,
-			"max": 30.0
-		},
-		"background": {
+		"autosave-complete": {
 			"type": "bool",
-			"name": "Dark background",
-			"description": "Draw a dark strip behind every message.",
+			"name": "Save when you beat the level",
+			"description": "Stop recording and save the macro automatically when you complete the level.",
 			"default": true
 		},
-		"viewer-counter": {
+		"stop-at-end": {
 			"type": "bool",
-			"name": "LIVE viewer counter",
-			"description": "Show a LIVE label with a changing viewer count above the chat.",
+			"name": "Stop replay at the end",
+			"description": "Give control back when the macro runs out.",
 			"default": true
-		},
-		"react-death": {
-			"type": "bool",
-			"name": "React to deaths",
-			"description": "Chat reacts when you die, including same-spot deaths and new bests.",
-			"default": true
-		},
-		"react-milestones": {
-			"type": "bool",
-			"name": "React to progress",
-			"description": "Chat reacts at 25, 50, 75, 90, 95 and 99 percent.",
-			"default": true
-		},
-		"react-complete": {
-			"type": "bool",
-			"name": "React to completion",
-			"description": "Chat goes wild when you beat the level.",
-			"default": true
-		},
-		"donations": {
-			"type": "bool",
-			"name": "Fake donations",
-			"description": "Gold donation messages after beating a level.",
-			"default": true
-		},
-		"custom-lines": {
-			"type": "string",
-			"name": "Your own messages",
-			"description": "Extra idle messages, separated by the | character.",
-			"default": ""
 		}
 	}
 }
