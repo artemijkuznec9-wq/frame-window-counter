@@ -1,579 +1,633 @@
 #include <Geode/Geode.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/GJGameLevel.hpp>
+#include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <map>
-#include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
 using namespace geode::prelude;
 
 // ---- LOGIC BEGIN ----------------------------------------------------------
-namespace fsc {
+namespace fb {
 
-struct RGB { int r, g, b; };
-
-struct Msg {
-    std::string name;
-    RGB color;
-    std::string text;
-    bool highlight = false;
+struct Input {
+    int step;
+    bool down;
+    int button;  // 1 = jump, 2 = left, 3 = right
+    bool p2;     // true = second player
 };
 
-struct Planned {
-    float delay;
-    Msg msg;
+struct Check {
+    int step;
+    float x, y;
 };
 
-enum class Cat {
-    Idle, DeathEarly, DeathMid, DeathHigh, DeathAlmost, SameSpot,
-    Streak, Milestone, NewBest, Complete, DonateMsg
+struct Macro {
+    int tps = 240;
+    std::string level;
+    int frames = 0;
+    std::vector<Input> inputs;
+    std::vector<Check> checks;
 };
 
-struct Pool {
-    std::vector<std::string> en, ru;
-};
-
-inline Pool const& poolFor(Cat c) {
-    static const Pool idle = {
-        {"first", "hi chat", "gl", "this music is so good", "LUL", "Kappa",
-         "is this the hardest level?", "how many attempts is this", "you got this",
-         "bro is locked in", "chat is this real", "any tips?", "PogChamp", "lets go",
-         "wait what level is this", "W stream", "imagine missing that", "noclip when",
-         "streamer is cracked", "who is here from youtube", "my cat watches this", "i was here"},
-        {"первый", "всем привет в чате", "удачи", "эта музыка огонь", "ЛОЛ",
-         "это самый сложный уровень?", "сколько попыток уже", "ты сможешь", "бро в ударе",
-         "чат это реально?", "есть советы?", "летс гоу", "что за уровень", "лучший стример",
-         "я тут давно", "моя кошка смотрит"}};
-    static const Pool early = {
-        {"LUL", "that was fast", "warmup attempt", "skill issue", "bro just started", "oof",
-         "0 to dead real quick"},
-        {"ЛОЛ", "это было быстро", "разминочная попытка", "скилл ишью", "бро только начал", "оф",
-         "0 до смерти за секунду"}};
-    static const Pool mid = {
-        {"F", "oof", "unlucky", "you got this", "rip", "that part is evil", "{pct}% not bad",
-         "next one"},
-        {"F", "оф", "не повезло", "ты сможешь", "рип", "эта часть злая", "{pct}% неплохо",
-         "в следующий раз"}};
-    static const Pool high = {
-        {"NOOOOO", "SO CLOSE", "bro why", "my heart", "{pct}% PAIN", "no no no no", "CHOKE",
-         "not like this"},
-        {"НЕЕЕЕЕТ", "ТАК БЛИЗКО", "бро почему", "моё сердце", "{pct}% БОЛЬ", "ну нет", "ЧОК",
-         "не так"}};
-    static const Pool almost = {
-        {"I CANT WATCH", "ACTUALLY INSANE", "{pct}%???", "NOT LIKE THIS", "RIP",
-         "DELETE THE GAME", "i am crying", "so close it hurts"},
-        {"Я НЕ МОГУ СМОТРЕТЬ", "ЭТО БЕЗУМИЕ", "{pct}%???", "НЕ ТАК", "РИП", "УДАЛИ ИГРУ",
-         "я плачу", "ТАК БЛИЗКО ЧТО БОЛЬНО"}};
-    static const Pool same = {
-        {"same spot AGAIN", "this part is cursed", "skill issue fr", "maybe try jumping",
-         "lmao same place", "you died here before"},
-        {"опять то же место", "эта часть проклята", "скилл ишью", "попробуй прыгнуть",
-         "лол снова тут", "тут ты уже умирал"}};
-    static const Pool streak = {
-        {"{n} deaths lol", "touch grass", "take a break", "{n} attempts and counting",
-         "chat start a petition", "hydrate"},
-        {"{n} смертей лол", "иди траву потрогай", "сделай перерыв", "{n} попыток и считаем",
-         "чат давайте петицию", "попей воды"}};
-    static const Pool mile = {
-        {"LETS GOOOO", "halfway there", "dont choke", "{pct}% POG", "shaking",
-         "this is the run", "dont die dont die", "CLUTCH", "heart rate rising"},
-        {"ЛЕТС ГОУ", "половина пути", "не ломайся", "{pct}% ПОГ", "трясёт", "это тот самый ран",
-         "не умирай не умирай", "КЛАТЧ", "пульс растёт"}};
-    static const Pool best = {
-        {"NEW BEST!!!", "PB PB PB", "POG", "lets gooo {pct}%", "new record!", "progress!!"},
-        {"НОВЫЙ РЕКОРД!!!", "ПБ ПБ ПБ", "ПОГ", "летс гоу {pct}%", "новый рекорд!", "прогресс!!"}};
-    static const Pool done = {
-        {"GGGGG", "CLIP IT", "EZ", "legend", "W STREAMER", "LEVEL COMPLETE!!!", "NO WAY",
-         "i knew you could", "clip it clip it", "POGGERS"},
-        {"ГГГГГ", "КЛИП ЭТО", "ИЗИ", "легенда", "W СТРИМЕР", "УРОВЕНЬ ПРОЙДЕН!!!", "НЕ МОЖЕТ БЫТЬ",
-         "я знал что сможешь", "клип клип клип", "ПОГГЕРС"}};
-    static const Pool donate = {
-        {"keep going!", "you got this", "buy yourself a cube skin", "for the next attempt",
-         "love the stream", "dont give up", "RNG blessing", "gg"},
-        {"давай дальше!", "ты сможешь", "купи себе скин", "на следующую попытку", "люблю стрим",
-         "не сдавайся", "рнг в помощь", "gg"}};
-    switch (c) {
-        case Cat::DeathEarly: return early;
-        case Cat::DeathMid: return mid;
-        case Cat::DeathHigh: return high;
-        case Cat::DeathAlmost: return almost;
-        case Cat::SameSpot: return same;
-        case Cat::Streak: return streak;
-        case Cat::Milestone: return mile;
-        case Cat::NewBest: return best;
-        case Cat::Complete: return done;
-        case Cat::DonateMsg: return donate;
-        default: return idle;
+inline std::string serialize(Macro const& m) {
+    std::ostringstream o;
+    o << "FMC1\n";
+    o << "tps " << m.tps << "\n";
+    o << "level " << m.level << "\n";
+    o << "frames " << m.frames << "\n";
+    for (auto const& i : m.inputs) {
+        o << "i " << i.step << " " << (i.down ? 1 : 0) << " " << i.button << " " << (i.p2 ? 1 : 0) << "\n";
     }
-}
-
-static const std::vector<std::string> NAMES = {
-    "xX_DashLord_Xx", "SpikeEnjoyer", "cubeEnthusiast", "NoClipNick", "demon_slayer_07",
-    "frame_perfect", "orb_hunter", "GeodeFan", "RobTopFan", "wave_main", "ShipSimp",
-    "ufo_andy", "robo_bob", "spiderSam", "lag_victim", "ZeroPercent", "jump_scare",
-    "TripleSpike", "clutch_king", "SilentEnjoyer", "Nine_Circles", "StereoMadness",
-    "gd_grandma", "coin_collector", "pad_dancer", "CBF_user", "practice_mode",
-    "portal_hopper", "mirror_man", "PercentPete", "attempt_9999", "blue_orb_bob",
-    "dashorb_dan", "slope_sally", "tiny_wave", "Extreme_Ed", "LevelVerifier", "Rate_Pls",
-    "StarGrinder", "moon_collector"};
-
-static const RGB COLORS[] = {
-    {255, 99, 71},  {100, 149, 237}, {30, 200, 70},  {220, 80, 80},   {255, 127, 80},
-    {154, 205, 50}, {255, 69, 150},  {80, 200, 140}, {218, 165, 32},  {210, 105, 30},
-    {95, 158, 160}, {255, 105, 180}, {170, 100, 255}, {0, 200, 255}};
-constexpr int COLOR_COUNT = 14;
-
-struct State {
-    std::mt19937 rng{1};
-    int deaths = 0;
-    float lastDeathPct = -100.f;
-    std::map<std::string, float> best;
-};
-
-inline int rndInt(std::mt19937& rng, int a, int b) {
-    return std::uniform_int_distribution<int>(a, b)(rng);
-}
-inline float rndF(std::mt19937& rng, float a, float b) {
-    return std::uniform_real_distribution<float>(a, b)(rng);
-}
-
-inline std::string replaceAll(std::string s, std::string const& from, std::string const& to) {
-    size_t pos = 0;
-    while ((pos = s.find(from, pos)) != std::string::npos) {
-        s.replace(pos, from.size(), to);
-        pos += to.size();
+    for (auto const& c : m.checks) {
+        o << "c " << c.step << " " << c.x << " " << c.y << "\n";
     }
-    return s;
+    return o.str();
 }
 
-inline std::string pickText(Cat c, std::string const& lang, int pct, int n,
-                            std::mt19937& rng, std::vector<std::string> const& custom) {
-    if (c == Cat::Idle && !custom.empty() && rndInt(rng, 0, 99) < 35) {
-        return custom[rndInt(rng, 0, static_cast<int>(custom.size()) - 1)];
-    }
-    auto const& pool = poolFor(c);
-    bool ru = lang == "Русский" || (lang == "Mixed" && rndInt(rng, 0, 1) == 1);
-    auto const& list = ru ? pool.ru : pool.en;
-    std::string s = list[rndInt(rng, 0, static_cast<int>(list.size()) - 1)];
-    s = replaceAll(s, "{pct}", std::to_string(pct));
-    s = replaceAll(s, "{n}", std::to_string(n));
-    return s;
-}
-
-inline Msg makeMsg(Cat c, std::string const& lang, int pct, int n, std::mt19937& rng,
-                   std::vector<std::string> const& custom) {
-    Msg m;
-    m.name = NAMES[rndInt(rng, 0, static_cast<int>(NAMES.size()) - 1)];
-    m.color = COLORS[rndInt(rng, 0, COLOR_COUNT - 1)];
-    m.text = pickText(c, lang, pct, n, rng, custom);
-    return m;
-}
-
-inline Msg makeDonation(std::string const& lang, std::mt19937& rng) {
-    static const int amounts[] = {1, 2, 5, 5, 10, 20, 50, 100};
-    Msg m;
-    m.name = NAMES[rndInt(rng, 0, static_cast<int>(NAMES.size()) - 1)];
-    m.color = {255, 215, 0};
-    int amt = amounts[rndInt(rng, 0, 7)];
-    std::string t = pickText(Cat::DonateMsg, lang, 0, 0, rng, {});
-    m.text = "donated $" + std::to_string(amt) + ": " + t;
-    m.highlight = true;
-    return m;
-}
-
-inline Msg makeUnique(Cat c, std::string const& lang, int pct, int n, std::mt19937& rng,
-                      std::vector<std::string> const& custom,
-                      std::vector<Planned> const& soFar) {
-    Msg m;
-    for (int tries = 0; tries < 6; ++tries) {
-        m = makeMsg(c, lang, pct, n, rng, custom);
-        bool dup = false;
-        for (auto const& p : soFar) {
-            if (p.msg.text == m.text) dup = true;
+inline bool parseMacro(std::string const& text, Macro& out) {
+    std::istringstream in(text);
+    std::string line;
+    if (!std::getline(in, line)) return false;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line != "FMC1") return false;
+    Macro m;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("tps ", 0) == 0) {
+            m.tps = std::atoi(line.c_str() + 4);
+        } else if (line.rfind("level ", 0) == 0) {
+            m.level = line.substr(6);
+        } else if (line.rfind("frames ", 0) == 0) {
+            m.frames = std::atoi(line.c_str() + 7);
+        } else if (line.rfind("i ", 0) == 0) {
+            int s, d, b, p;
+            if (std::sscanf(line.c_str(), "i %d %d %d %d", &s, &d, &b, &p) == 4) {
+                m.inputs.push_back({s, d != 0, b, p != 0});
+            }
+        } else if (line.rfind("c ", 0) == 0) {
+            int s;
+            float x, y;
+            if (std::sscanf(line.c_str(), "c %d %f %f", &s, &x, &y) == 3) {
+                m.checks.push_back({s, x, y});
+            }
         }
-        if (!dup) break;
     }
-    return m;
+    if (m.tps <= 0) m.tps = 240;
+    std::stable_sort(m.inputs.begin(), m.inputs.end(),
+                     [](Input const& a, Input const& b) { return a.step < b.step; });
+    std::stable_sort(m.checks.begin(), m.checks.end(),
+                     [](Check const& a, Check const& b) { return a.step < b.step; });
+    out = std::move(m);
+    return true;
 }
 
-inline std::vector<Planned> planDeath(State& st, std::string const& level, float pct,
-                                      std::string const& lang,
-                                      std::vector<std::string> const& custom) {
-    st.deaths++;
-    bool same = st.deaths > 1 && std::fabs(pct - st.lastDeathPct) <= 2.f;
-    st.lastDeathPct = pct;
-    float& best = st.best[level];
-    bool newBest = pct >= 3.f && pct > best + 0.5f;
-    if (newBest) best = pct;
-
-    std::vector<Cat> cats;
-    if (newBest) cats.push_back(Cat::NewBest);
-    if (same) cats.push_back(Cat::SameSpot);
-    int d = st.deaths;
-    if (d == 10 || d == 25 || d == 50 || d == 100 || d == 200) cats.push_back(Cat::Streak);
-
-    Cat base = pct < 30.f ? Cat::DeathEarly
-             : pct < 75.f ? Cat::DeathMid
-             : pct < 95.f ? Cat::DeathHigh
-                          : Cat::DeathAlmost;
-    int count = pct < 30.f ? 1 + rndInt(st.rng, 0, 1)
-              : pct < 75.f ? 2 + rndInt(st.rng, 0, 1)
-              : pct < 95.f ? 3 + rndInt(st.rng, 0, 2)
-                           : 4 + rndInt(st.rng, 0, 2);
-    count = std::max(count, static_cast<int>(cats.size()));
-
-    std::vector<Planned> out;
-    float t = rndF(st.rng, 0.15f, 0.5f);
-    for (int i = 0; i < count; ++i) {
-        Cat c = i < static_cast<int>(cats.size()) ? cats[i] : base;
-        out.push_back({t, makeUnique(c, lang, static_cast<int>(pct), d, st.rng, custom, out)});
-        t += rndF(st.rng, 0.2f, 0.7f);
-    }
-    return out;
-}
-
-inline std::vector<Planned> planMilestone(State& st, int milestone, std::string const& lang) {
-    std::vector<Planned> out;
-    int count = rndInt(st.rng, 2, 4);
-    float t = rndF(st.rng, 0.1f, 0.4f);
-    for (int i = 0; i < count; ++i) {
-        out.push_back({t, makeUnique(Cat::Milestone, lang, milestone, st.deaths, st.rng, {}, out)});
-        t += rndF(st.rng, 0.15f, 0.5f);
-    }
-    return out;
-}
-
-inline std::vector<Planned> planComplete(State& st, std::string const& lang, bool donations) {
-    std::vector<Planned> out;
-    int count = rndInt(st.rng, 6, 10);
-    float t = rndF(st.rng, 0.1f, 0.4f);
-    for (int i = 0; i < count; ++i) {
-        out.push_back({t, makeUnique(Cat::Complete, lang, 100, st.deaths, st.rng, {}, out)});
-        t += rndF(st.rng, 0.1f, 0.45f);
-    }
-    if (donations && rndInt(st.rng, 0, 99) < 70) {
-        out.push_back({t + 0.3f, makeDonation(lang, st.rng)});
-    }
-    return out;
-}
-
-inline float idleInterval(std::string const& chatter, std::mt19937& rng) {
-    if (chatter == "Rare") return rndF(rng, 9.f, 16.f);
-    if (chatter == "Spam") return rndF(rng, 1.f, 2.5f);
-    if (chatter == "Off") return -1.f;
-    return rndF(rng, 4.f, 9.f);
-}
-
-inline int baseViewers(std::string const& size, std::mt19937& rng) {
-    if (size == "Small") return rndInt(rng, 15, 90);
-    if (size == "Huge") return rndInt(rng, 3000, 15000);
-    return rndInt(rng, 250, 900);
-}
-
-inline std::string formatNumber(int v) {
-    std::string s = std::to_string(v);
-    for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) s.insert(i, ",");
-    return s;
-}
-
-inline std::vector<std::string> splitCustom(std::string const& s) {
-    std::vector<std::string> out;
-    std::string cur;
+inline std::string safeName(std::string const& s) {
+    std::string out;
     for (char ch : s) {
-        if (ch == '|') {
-            if (!cur.empty()) out.push_back(cur);
-            cur.clear();
-        } else {
-            cur += ch;
-        }
+        bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-';
+        char c = ok ? ch : '_';
+        if (c == '_' && (out.empty() || out.back() == '_')) continue;  // collapse runs, no leading '_'
+        out += c;
     }
-    if (!cur.empty()) out.push_back(cur);
+    while (!out.empty() && out.back() == '_') out.pop_back();
+    if (out.empty()) out = "macro";
+    if (out.size() > 40) out.resize(40);
     return out;
 }
 
-}  // namespace fsc
+// ---- recording and replaying ----------------------------------------------
+
+struct Recorder {
+    Macro m;
+    void input(int step, bool down, int button, bool p2) { m.inputs.push_back({step, down, button, p2}); }
+    void check(int step, float x, float y) { m.checks.push_back({step, x, y}); }
+};
+
+struct Cursor {
+    size_t input = 0;
+    size_t check = 0;
+};
+
+inline void inputsAt(Macro const& m, Cursor& c, int step, std::vector<Input>& out) {
+    out.clear();
+    while (c.input < m.inputs.size() && m.inputs[c.input].step <= step) {
+        out.push_back(m.inputs[c.input]);
+        ++c.input;
+    }
+}
+
+struct DesyncResult {
+    bool checked = false;
+    bool bad = false;
+    float dist = 0.f;
+};
+
+inline DesyncResult checkAt(Macro const& m, Cursor& c, int step, float x, float y, float tol) {
+    DesyncResult r;
+    while (c.check < m.checks.size() && m.checks[c.check].step < step) ++c.check;
+    if (c.check < m.checks.size() && m.checks[c.check].step == step) {
+        auto const& ck = m.checks[c.check];
+        r.checked = true;
+        r.dist = std::sqrt((x - ck.x) * (x - ck.x) + (y - ck.y) * (y - ck.y));
+        r.bad = r.dist > tol;
+        ++c.check;
+    }
+    return r;
+}
+
+// ---- TPS / FPS detection ---------------------------------------------------
+
+inline int snapTps(double v) {
+    static const int common[] = {30, 60, 120, 144, 180, 240, 360, 480, 600, 720, 960, 1000};
+    int best = static_cast<int>(std::lround(v));
+    double bestErr = 1e9;
+    for (int c : common) {
+        double err = std::fabs(v - c) / c;
+        if (err < bestErr) { bestErr = err; best = c; }
+    }
+    return bestErr <= 0.08 ? best : static_cast<int>(std::lround(v));
+}
+
+struct TpsMeter {
+    int steps = 0, frames = 0;
+    double elapsed = 0.0;
+    int tps = 0;
+    int fps = 0;
+    void onStep() { ++steps; }
+    void onFrame(double dt) {
+        ++frames;
+        elapsed += dt;
+        if (elapsed >= 1.0) {
+            tps = snapTps(steps / elapsed);
+            fps = static_cast<int>(std::lround(frames / elapsed));
+            steps = 0;
+            frames = 0;
+            elapsed = 0.0;
+        }
+    }
+};
+
+// ---- analysis --------------------------------------------------------------
+
+struct Stats {
+    int tps = 240;
+    int frames = 0;
+    double seconds = 0.0;
+    int clicks = 0;
+    double avgCps = 0.0;
+    int maxCps = 0;
+    int minHold = 0;
+    int minGap = 0;
+    int tight = 0;
+    std::array<int, 6> holdBuckets{};
+};
+
+inline Stats analyze(Macro const& m) {
+    Stats s;
+    s.tps = m.tps;
+    int lastStep = m.inputs.empty() ? 0 : m.inputs.back().step;
+    s.frames = std::max(m.frames, lastStep);
+    s.seconds = static_cast<double>(s.frames) / std::max(1, m.tps);
+
+    std::map<std::pair<int, bool>, int> downAt;
+    std::vector<int> downs;
+    std::vector<int> holds;
+    for (auto const& in : m.inputs) {
+        auto key = std::make_pair(in.button, in.p2);
+        if (in.down) {
+            downAt[key] = in.step;
+            downs.push_back(in.step);
+        } else {
+            auto it = downAt.find(key);
+            if (it != downAt.end()) {
+                holds.push_back(in.step - it->second);
+                downAt.erase(it);
+            }
+        }
+    }
+    s.clicks = static_cast<int>(downs.size());
+    s.avgCps = s.seconds > 0.0 ? s.clicks / s.seconds : 0.0;
+
+    size_t lo = 0;
+    for (size_t hi = 0; hi < downs.size(); ++hi) {
+        while (downs[hi] - downs[lo] >= m.tps) ++lo;
+        s.maxCps = std::max(s.maxCps, static_cast<int>(hi - lo + 1));
+    }
+    for (size_t i = 1; i < downs.size(); ++i) {
+        int gap = downs[i] - downs[i - 1];
+        s.minGap = (i == 1) ? gap : std::min(s.minGap, gap);
+    }
+    int twoFramesAt60 = std::max(1, (m.tps / 60) * 2);
+    for (size_t i = 0; i < holds.size(); ++i) {
+        int h = holds[i];
+        s.minHold = (i == 0) ? h : std::min(s.minHold, h);
+        if (h <= twoFramesAt60) ++s.tight;
+        double ms = h * 1000.0 / m.tps;
+        int b = ms <= 17.0 ? 0 : ms <= 34.0 ? 1 : ms <= 50.0 ? 2 : ms <= 100.0 ? 3 : ms <= 200.0 ? 4 : 5;
+        s.holdBuckets[b]++;
+    }
+    return s;
+}
+
+inline std::string statsText(Macro const& m, std::string const& name) {
+    Stats s = analyze(m);
+    auto ms = [&](int ticks) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.1f ms", ticks * 1000.0 / std::max(1, s.tps));
+        return std::string(buf);
+    };
+    char line[160];
+    std::string t;
+    t += "<cy>" + name + "</c>\n";
+    if (!m.level.empty()) t += "Level: " + m.level + "\n";
+    std::snprintf(line, sizeof(line), "TPS: <cg>%d</c>   Length: %d steps (%.1f s)\n", s.tps, s.frames, s.seconds);
+    t += line;
+    std::snprintf(line, sizeof(line), "Clicks: <cg>%d</c>   Avg CPS: %.1f   Max CPS: <co>%d</c>\n", s.clicks, s.avgCps, s.maxCps);
+    t += line;
+    if (s.clicks > 0) {
+        t += "Shortest hold: <cy>" + std::to_string(s.minHold) + " steps</c> (" + ms(s.minHold) + ")\n";
+        if (s.clicks > 1) t += "Shortest gap: <cy>" + std::to_string(s.minGap) + " steps</c> (" + ms(s.minGap) + ")\n";
+        t += "Tight taps (2 frames at 60 FPS or less): <cr>" + std::to_string(s.tight) + "</c>\n";
+    }
+    static const char* names[] = {"under 17 ms", "17-34 ms", "34-50 ms", "50-100 ms", "100-200 ms", "over 200 ms"};
+    int mx = 0;
+    for (int v : s.holdBuckets) mx = std::max(mx, v);
+    t += "\n<cj>Hold lengths</c>\n";
+    for (int i = 0; i < 6; ++i) {
+        int len = mx > 0 ? static_cast<int>(std::lround(14.0 * s.holdBuckets[i] / mx)) : 0;
+        std::string label = names[i];
+        label += std::string(label.size() < 13 ? 13 - label.size() : 0, ' ');
+        t += label + std::string(len, '#') + " " + std::to_string(s.holdBuckets[i]) + "\n";
+    }
+    return t;
+}
+
+}  // namespace fb
 // ---- LOGIC END ------------------------------------------------------------
 
-class ChatNode;
-static ChatNode* g_chat = nullptr;
+namespace {
+    enum class BotMode { Idle, Record, Replay };
 
-class ChatNode : public CCNode {
-public:
-    struct Cfg {
-        bool right = false;
-        std::string lang = "English";
-        std::string chatter = "Normal";
-        std::string viewersSize = "Medium";
-        int maxLines = 7;
-        float scale = 1.f;
-        float opacity = 0.9f;
-        float life = 12.f;
-        bool bg = true;
-        bool viewerCounter = true;
-        bool rDeath = true, rMile = true, rComplete = true, donations = true;
-        std::vector<std::string> custom;
+    struct BotState {
+        BotMode mode = BotMode::Idle;
+        int step = 0;
+        fb::Recorder rec;
+        fb::Macro best;
+        float bestPct = -1.f;
+        fb::Macro play;
+        fb::Cursor cursor;
+        bool injecting = false;
+        bool desynced = false;
+        int desyncStep = 0;
+        float desyncDist = 0.f;
+        bool replayUsed = false;
+        fb::TpsMeter meter;
+        std::vector<std::string> files;
+        int fileIndex = 0;
+        std::string levelName;
     };
+    BotState g;
 
-    struct Line {
-        Ref<CCNodeRGBA> node;
-        float age = 0.f;
-        float y = 0.f;
-        float life = 12.f;
-    };
+    std::filesystem::path macroDir() {
+        auto dir = Mod::get()->getSaveDir() / "macros";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        return dir;
+    }
 
-    Cfg cfg;
-    fsc::State st;
-    std::vector<Line> lines;
-    std::vector<fsc::Planned> pending;
-    CCLabelBMFont* liveLabel = nullptr;
-    CCLabelBMFont* viewLabel = nullptr;
-    float idleTimer = 3.f;
-    float viewerTimer = 0.f;
-    float viewers = 100.f;
-    bool armed = false;
-    bool completed = false;
-    bool hit[6] = {false, false, false, false, false, false};
-
-    static ChatNode* create() {
-        auto ret = new ChatNode();
-        if (ret && ret->init()) {
-            ret->autorelease();
-            return ret;
+    void refreshFiles() {
+        std::string keep = g.files.empty() ? std::string() : g.files[std::min<size_t>(g.fileIndex, g.files.size() - 1)];
+        g.files.clear();
+        std::error_code ec;
+        for (auto const& e : std::filesystem::directory_iterator(macroDir(), ec)) {
+            if (e.path().extension() == ".fmc") g.files.push_back(e.path().filename().string());
         }
+        std::sort(g.files.begin(), g.files.end(), std::greater<std::string>());
+        g.fileIndex = 0;
+        for (size_t i = 0; i < g.files.size(); ++i) if (g.files[i] == keep) g.fileIndex = static_cast<int>(i);
+    }
+
+    std::string selectedName() {
+        if (g.files.empty()) return "(none)";
+        return g.files[std::min<size_t>(g.fileIndex, g.files.size() - 1)];
+    }
+
+    bool loadMacro(std::string const& file, fb::Macro& out) {
+        std::ifstream in(macroDir() / file, std::ios::binary);
+        if (!in) return false;
+        std::stringstream ss;
+        ss << in.rdbuf();
+        return fb::parseMacro(ss.str(), out);
+    }
+
+    std::string saveMacro(fb::Macro const& m) {
+        std::time_t t = std::time(nullptr);
+        char stamp[32] = "00000000_000000";
+        if (auto* lt = std::localtime(&t)) std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", lt);
+        std::string name = fb::safeName(m.level) + "_" + stamp + ".fmc";
+        std::ofstream out(macroDir() / name, std::ios::binary);
+        out << fb::serialize(m);
+        return out ? name : std::string();
+    }
+
+    bool countTick(bool isHalfTick, bool isLastTick) {
+        auto mode = Mod::get()->getSettingValue<std::string>("count-mode");
+        if (mode == "All ticks") return true;
+        if (mode == "Last ticks") return isLastTick;
+        return !isHalfTick;
+    }
+
+    // keep the best attempt (the furthest one) and write it to disk
+    void finishRecording(bool announce) {
+        fb::Macro m = g.best.inputs.empty() ? g.rec.m : g.best;
+        if (m.inputs.empty()) {
+            if (announce) Notification::create("Nothing recorded", NotificationIcon::Warning)->show();
+            return;
+        }
+        auto name = saveMacro(m);
+        if (name.empty()) {
+            Notification::create("Could not save the macro", NotificationIcon::Error)->show();
+            return;
+        }
+        refreshFiles();
+        for (size_t i = 0; i < g.files.size(); ++i) if (g.files[i] == name) g.fileIndex = static_cast<int>(i);
+        Notification::create("Saved " + name, NotificationIcon::Success)->show();
+        if (announce) FLAlertLayer::create("Macro saved", fb::statsText(m, name), "OK")->show();
+    }
+}
+
+class BotHud : public CCNode {
+public:
+    CCLabelBMFont* label = nullptr;
+    float t = 0.f;
+
+    static BotHud* create() {
+        auto ret = new BotHud();
+        if (ret && ret->init()) { ret->autorelease(); return ret; }
         CC_SAFE_DELETE(ret);
         return nullptr;
     }
 
-    ~ChatNode() override {
-        if (g_chat == this) g_chat = nullptr;
-    }
-
-    void loadCfg() {
-        auto mod = Mod::get();
-        cfg.right = mod->getSettingValue<std::string>("position") == "Right";
-        cfg.lang = mod->getSettingValue<std::string>("language");
-        cfg.chatter = mod->getSettingValue<std::string>("chatter");
-        cfg.viewersSize = mod->getSettingValue<std::string>("viewers");
-        cfg.maxLines = static_cast<int>(mod->getSettingValue<int64_t>("lines"));
-        cfg.scale = static_cast<float>(mod->getSettingValue<double>("scale"));
-        cfg.opacity = static_cast<float>(mod->getSettingValue<int64_t>("opacity")) / 100.f;
-        cfg.life = static_cast<float>(mod->getSettingValue<double>("life"));
-        cfg.bg = mod->getSettingValue<bool>("background");
-        cfg.viewerCounter = mod->getSettingValue<bool>("viewer-counter");
-        cfg.rDeath = mod->getSettingValue<bool>("react-death");
-        cfg.rMile = mod->getSettingValue<bool>("react-milestones");
-        cfg.rComplete = mod->getSettingValue<bool>("react-complete");
-        cfg.donations = mod->getSettingValue<bool>("donations");
-        cfg.custom = fsc::splitCustom(mod->getSettingValue<std::string>("custom-lines"));
-    }
-
     bool init() override {
         if (!CCNode::init()) return false;
-        loadCfg();
-        st.rng.seed(std::random_device{}());
-        viewers = static_cast<float>(fsc::baseViewers(cfg.viewersSize, st.rng));
-
-        auto winSize = CCDirector::get()->getWinSize();
-        float offsetY = static_cast<float>(Mod::get()->getSettingValue<int64_t>("offset-y"));
-        this->setPosition({cfg.right ? winSize.width - 8.f : 8.f, offsetY});
-
-        float top = cfg.maxLines * 17.f * cfg.scale + 8.f * cfg.scale;
-        liveLabel = CCLabelBMFont::create("LIVE", "bigFont.fnt");
-        liveLabel->setScale(0.3f * cfg.scale);
-        liveLabel->setColor(ccc3(255, 60, 60));
-        liveLabel->setAnchorPoint({0.f, 0.5f});
-        viewLabel = CCLabelBMFont::create("", "chatFont.fnt");
-        viewLabel->setScale(0.5f * cfg.scale);
-        viewLabel->setAnchorPoint({0.f, 0.5f});
-        liveLabel->setPosition({cfg.right ? -110.f * cfg.scale : 0.f, top});
-        viewLabel->setPosition({cfg.right ? -110.f * cfg.scale + 38.f * cfg.scale
-                                          : 38.f * cfg.scale, top});
-        liveLabel->setVisible(cfg.viewerCounter);
-        viewLabel->setVisible(cfg.viewerCounter);
-        this->addChild(liveLabel);
-        this->addChild(viewLabel);
-        refreshViewers();
-
-        idleTimer = fsc::idleInterval(cfg.chatter, st.rng);
+        auto win = CCDirector::get()->getWinSize();
+        label = CCLabelBMFont::create("", "chatFont.fnt");
+        label->setScale(0.55f);
+        label->setPosition({win.width / 2.f, win.height - 14.f});
+        this->addChild(label);
         this->scheduleUpdate();
         return true;
     }
 
-    void refreshViewers() {
-        if (viewLabel) {
-            viewLabel->setString((fsc::formatNumber(static_cast<int>(viewers)) + " viewers").c_str());
-        }
-    }
-
-    void enqueue(std::vector<fsc::Planned> const& plan) {
-        for (auto const& p : plan) pending.push_back(p);
-    }
-
-    void pushMsg(fsc::Msg const& m) {
-        float s = cfg.scale;
-        auto node = CCNodeRGBA::create();
-        node->setCascadeOpacityEnabled(true);
-
-        auto name = CCLabelBMFont::create((m.name + ":").c_str(), "bigFont.fnt");
-        name->setScale(0.26f * s);
-        name->setAnchorPoint({0.f, 0.5f});
-        name->setColor(ccc3(m.color.r, m.color.g, m.color.b));
-        float nameW = name->getContentSize().width * name->getScale();
-
-        auto text = CCLabelBMFont::create(m.text.c_str(), "chatFont.fnt");
-        text->setScale(0.5f * s);
-        text->setAnchorPoint({0.f, 0.5f});
-        float textW = text->getContentSize().width * text->getScale();
-        text->setPositionX(nameW + 5.f * s);
-        float total = nameW + 5.f * s + textW;
-
-        if (cfg.bg) {
-            float h = 15.f * s;
-            auto bg = CCLayerColor::create(
-                m.highlight ? ccc4(110, 80, 0, 150) : ccc4(0, 0, 0, 110), total + 8.f * s, h);
-            bg->setPosition({-4.f * s, -h / 2.f});
-            node->addChild(bg, -1);
-        }
-        node->addChild(name);
-        node->addChild(text);
-        node->setPositionX(cfg.right ? -total : 0.f);
-        node->setPositionY(-17.f * s);
-        node->setOpacity(0);
-        this->addChild(node);
-
-        Line line;
-        line.node = node;
-        line.y = -17.f * s;
-        line.life = cfg.life;
-        lines.push_back(line);
-
-        while (static_cast<int>(lines.size()) > cfg.maxLines) {
-            lines.front().node->removeFromParent();
-            lines.erase(lines.begin());
-        }
-    }
-
-    void onAttemptStart() {
-        loadCfg();
-        armed = false;
-        completed = false;
-        for (auto& h : hit) h = false;
-    }
-
-    void onDeath(float pct, std::string const& level) {
-        if (!cfg.rDeath) return;
-        enqueue(fsc::planDeath(st, level, pct, cfg.lang, cfg.custom));
-    }
-
-    void onComplete() {
-        if (completed) return;
-        completed = true;
-        if (!cfg.rComplete) return;
-        viewers *= 1.4f;
-        enqueue(fsc::planComplete(st, cfg.lang, cfg.donations));
-    }
-
-    void pollMilestones() {
-        auto pl = PlayLayer::get();
-        if (!pl || !pl->m_player1 || pl->m_player1->m_isDead) return;
-        float pct = pl->getCurrentPercent();
-        static const int M[6] = {25, 50, 75, 90, 95, 99};
-        if (!armed) {
-            for (int i = 0; i < 6; ++i) if (pct >= M[i]) hit[i] = true;
-            armed = true;
-            return;
-        }
-        if (!cfg.rMile) return;
-        for (int i = 0; i < 6; ++i) {
-            if (!hit[i] && pct >= M[i]) {
-                hit[i] = true;
-                enqueue(fsc::planMilestone(st, M[i], cfg.lang));
-                viewers *= (M[i] >= 90 ? 1.12f : 1.03f);
-            }
-        }
-    }
-
     void update(float dt) override {
-        for (auto it = pending.begin(); it != pending.end();) {
-            it->delay -= dt;
-            if (it->delay <= 0.f) {
-                pushMsg(it->msg);
-                it = pending.erase(it);
-            } else {
-                ++it;
+        g.meter.onFrame(dt);
+        t -= dt;
+        if (t > 0.f) return;
+        t = 0.15f;
+        std::string s;
+        ccColor3B col = ccc3(255, 255, 255);
+        if (g.mode == BotMode::Record) {
+            s = "REC  step " + std::to_string(g.step) + "  clicks " + std::to_string(g.rec.m.inputs.size());
+            col = ccc3(255, 80, 80);
+        } else if (g.mode == BotMode::Replay) {
+            s = "PLAY  step " + std::to_string(g.step) + " / " + std::to_string(g.play.frames);
+            col = ccc3(90, 255, 120);
+            if (g.desynced) {
+                char buf[64];
+                std::snprintf(buf, sizeof(buf), "  DESYNC at %d (%.0f px)", g.desyncStep, g.desyncDist);
+                s += buf;
+                col = ccc3(255, 190, 60);
             }
+        } else {
+            s = "step " + std::to_string(g.step);
         }
-
-        if (cfg.chatter != "Off") {
-            idleTimer -= dt;
-            if (idleTimer <= 0.f) {
-                pushMsg(fsc::makeMsg(fsc::Cat::Idle, cfg.lang, 0, st.deaths, st.rng, cfg.custom));
-                idleTimer = fsc::idleInterval(cfg.chatter, st.rng);
-            }
-        }
-
-        pollMilestones();
-
-        viewerTimer -= dt;
-        if (viewerTimer <= 0.f) {
-            viewerTimer = 1.5f;
-            viewers = std::max(5.f, viewers * fsc::rndF(st.rng, 0.985f, 1.02f));
-            refreshViewers();
-        }
-
-        float lineH = 17.f * cfg.scale;
-        int n = static_cast<int>(lines.size());
-        for (int i = 0; i < n; ++i) {
-            auto& L = lines[i];
-            L.age += dt;
-            float target = (n - 1 - i) * lineH;
-            L.y += (target - L.y) * std::min(1.f, dt * 14.f);
-            L.node->setPositionY(L.y);
-            float a = 1.f;
-            if (L.age < 0.2f) a = L.age / 0.2f;
-            float left = L.life - L.age;
-            if (left < 0.6f) a = std::min(a, std::max(0.f, left / 0.6f));
-            L.node->setOpacity(static_cast<unsigned char>(255.f * a * cfg.opacity));
-        }
-        for (size_t i = 0; i < lines.size();) {
-            if (lines[i].age >= lines[i].life) {
-                lines[i].node->removeFromParent();
-                lines.erase(lines.begin() + i);
-            } else {
-                ++i;
-            }
-        }
+        s += "   TPS " + std::to_string(g.meter.tps) + "  FPS " + std::to_string(g.meter.fps);
+        label->setString(s.c_str());
+        label->setColor(col);
     }
 };
 
-class $modify(FSCPlayLayer, PlayLayer) {
+class $modify(FBBaseLayer, GJBaseGameLayer) {
+    void processCommands(float dt, bool isHalfTick, bool isLastTick) {
+        auto pl = typeinfo_cast<PlayLayer*>(this);
+        if (pl && Mod::get()->getSettingValue<bool>("enabled") && countTick(isHalfTick, isLastTick)) {
+            g.step++;
+            g.meter.onStep();
+            int interval = static_cast<int>(Mod::get()->getSettingValue<int64_t>("check-interval"));
+
+            if (g.mode == BotMode::Record) {
+                if (interval > 0 && g.step % interval == 0 && m_player1) {
+                    g.rec.check(g.step, m_player1->getPositionX(), m_player1->getPositionY());
+                }
+            } else if (g.mode == BotMode::Replay) {
+                std::vector<fb::Input> ins;
+                fb::inputsAt(g.play, g.cursor, g.step, ins);
+                g.injecting = true;
+                for (auto const& in : ins) {
+                    GJBaseGameLayer::handleButton(in.down, in.button, !in.p2);
+                }
+                g.injecting = false;
+
+                if (m_player1) {
+                    float tol = static_cast<float>(Mod::get()->getSettingValue<double>("desync-tolerance"));
+                    auto r = fb::checkAt(g.play, g.cursor, g.step, m_player1->getPositionX(),
+                                         m_player1->getPositionY(), tol);
+                    if (r.bad && !g.desynced) {
+                        g.desynced = true;
+                        g.desyncStep = g.step;
+                        g.desyncDist = r.dist;
+                    }
+                }
+                if (g.step > g.play.frames + 2 && Mod::get()->getSettingValue<bool>("stop-at-end")) {
+                    g.mode = BotMode::Idle;
+                    Notification::create("Replay finished", NotificationIcon::Info)->show();
+                }
+            }
+        }
+        GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
+    }
+
+    void handleButton(bool down, int button, bool isPlayer1) {
+        auto pl = typeinfo_cast<PlayLayer*>(this);
+        if (pl && Mod::get()->getSettingValue<bool>("enabled")) {
+            if (g.mode == BotMode::Replay && !g.injecting) return;  // ignore real input
+            if (g.mode == BotMode::Record && !g.injecting) {
+                g.rec.input(g.step, down, button, !isPlayer1);
+            }
+        }
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
+    }
+};
+
+class $modify(FBPlayLayer, PlayLayer) {
     void setupHasCompleted() {
         PlayLayer::setupHasCompleted();
         if (!Mod::get()->getSettingValue<bool>("enabled")) return;
-        auto chat = ChatNode::create();
-        if (!chat) return;
-        m_uiLayer->addChild(chat, 50);
-        g_chat = chat;
+        g.replayUsed = false;
+        g.step = 0;
+        g.levelName = m_level ? std::string(m_level->m_levelName.c_str()) : std::string();
+        refreshFiles();
+        if (Mod::get()->getSettingValue<bool>("show-hud")) {
+            if (auto hud = BotHud::create()) m_uiLayer->addChild(hud, 60);
+        }
     }
 
     void resetLevel() {
         PlayLayer::resetLevel();
-        if (g_chat) g_chat->onAttemptStart();
+        if (!Mod::get()->getSettingValue<bool>("enabled")) return;
+        g.step = 0;
+        if (g.mode == BotMode::Record) {
+            g.rec = fb::Recorder{};
+            g.rec.m.level = g.levelName;
+            g.rec.m.tps = g.meter.tps > 0 ? g.meter.tps : 240;
+        } else if (g.mode == BotMode::Replay) {
+            g.cursor = fb::Cursor{};
+            g.desynced = false;
+            g.replayUsed = true;
+        }
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* obj) {
         bool wasDead = m_player1 && m_player1->m_isDead;
         PlayLayer::destroyPlayer(player, obj);
-        if (g_chat && !wasDead && m_player1 && m_player1->m_isDead) {
-            std::string level = m_level ? std::string(m_level->m_levelName.c_str()) : std::string();
-            g_chat->onDeath(this->getCurrentPercent(), level);
+        if (g.mode == BotMode::Record && !wasDead && m_player1 && m_player1->m_isDead) {
+            float pct = this->getCurrentPercent();
+            if (pct >= g.bestPct) {
+                g.bestPct = pct;
+                g.best = g.rec.m;
+                g.best.frames = g.step;
+            }
         }
     }
 
     void levelComplete() {
         PlayLayer::levelComplete();
-        if (g_chat) g_chat->onComplete();
+        if (g.mode == BotMode::Record) {
+            g.rec.m.frames = g.step;
+            g.best = g.rec.m;
+            g.bestPct = 100.f;
+            if (Mod::get()->getSettingValue<bool>("autosave-complete")) {
+                finishRecording(true);
+                g.mode = BotMode::Idle;
+                g.best = fb::Macro{};
+            }
+        }
+    }
+
+    void onQuit() {
+        if (g.mode == BotMode::Record) finishRecording(false);
+        g.mode = BotMode::Idle;
+        g.best = fb::Macro{};
+        g.bestPct = -1.f;
+        PlayLayer::onQuit();
+    }
+};
+
+class $modify(FBGameLevel, GJGameLevel) {
+    void savePercentage(int percent, bool isPracticeMode, int clicks, int attempts, bool isChkValid) {
+        if (g.replayUsed && Mod::get()->getSettingValue<bool>("safe-mode")) return;
+        GJGameLevel::savePercentage(percent, isPracticeMode, clicks, attempts, isChkValid);
+    }
+};
+
+class $modify(FBPauseLayer, PauseLayer) {
+    struct Fields {
+        ButtonSprite* macroSpr = nullptr;
+    };
+
+    void customSetup() {
+        PauseLayer::customSetup();
+        if (!Mod::get()->getSettingValue<bool>("enabled")) return;
+        refreshFiles();
+
+        auto menu = CCMenu::create();
+        menu->setPosition({0.f, 0.f});
+        auto win = CCDirector::get()->getWinSize();
+        float x = 70.f;
+        float y = win.height / 2.f + 60.f;
+
+        auto add = [&](std::string const& text, SEL_MenuHandler sel, ButtonSprite** out) {
+            auto spr = ButtonSprite::create(text.c_str());
+            spr->setScale(0.6f);
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, sel);
+            btn->setPosition({x, y});
+            menu->addChild(btn);
+            y -= 32.f;
+            if (out) *out = spr;
+        };
+        add("Record", menu_selector(FBPauseLayer::onRecord), nullptr);
+        add("Replay", menu_selector(FBPauseLayer::onReplay), nullptr);
+        add("Stop", menu_selector(FBPauseLayer::onStop), nullptr);
+        add("Macro: " + shortName(), menu_selector(FBPauseLayer::onCycle), &m_fields->macroSpr);
+        add("Stats", menu_selector(FBPauseLayer::onStats), nullptr);
+        this->addChild(menu, 50);
+    }
+
+    static std::string shortName() {
+        std::string n = selectedName();
+        if (n.size() > 18) n = n.substr(0, 15) + "...";
+        return n;
+    }
+
+    void onRecord(CCObject*) {
+        g.mode = BotMode::Record;
+        g.best = fb::Macro{};
+        g.bestPct = -1.f;
+        Notification::create("Recording. Play, stop when you want.", NotificationIcon::Info)->show();
+        this->onRestart(nullptr);
+    }
+
+    void onReplay(CCObject*) {
+        if (g.files.empty() || !loadMacro(selectedName(), g.play)) {
+            Notification::create("No macro to replay", NotificationIcon::Warning)->show();
+            return;
+        }
+        if (!g.play.level.empty() && g.play.level != g.levelName) {
+            Notification::create("Macro was recorded on: " + g.play.level, NotificationIcon::Warning)->show();
+        }
+        if (g.meter.tps > 0 && g.play.tps != g.meter.tps) {
+            Notification::create("TPS differs: macro " + std::to_string(g.play.tps) + ", game " +
+                                 std::to_string(g.meter.tps), NotificationIcon::Warning)->show();
+        }
+        g.mode = BotMode::Replay;
+        this->onRestart(nullptr);
+    }
+
+    void onStop(CCObject*) {
+        if (g.mode == BotMode::Record) finishRecording(true);
+        g.mode = BotMode::Idle;
+        g.best = fb::Macro{};
+        g.bestPct = -1.f;
+        Notification::create("Stopped", NotificationIcon::Info)->show();
+    }
+
+    void onCycle(CCObject*) {
+        refreshFiles();
+        if (g.files.empty()) {
+            Notification::create("No macros saved yet", NotificationIcon::Warning)->show();
+            return;
+        }
+        g.fileIndex = (g.fileIndex + 1) % static_cast<int>(g.files.size());
+        if (m_fields->macroSpr) m_fields->macroSpr->setString(("Macro: " + shortName()).c_str());
+    }
+
+    void onStats(CCObject*) {
+        fb::Macro m;
+        if (g.files.empty() || !loadMacro(selectedName(), m)) {
+            Notification::create("No macro selected", NotificationIcon::Warning)->show();
+            return;
+        }
+        FLAlertLayer::create("Macro stats", fb::statsText(m, selectedName()), "OK")->show();
     }
 };
