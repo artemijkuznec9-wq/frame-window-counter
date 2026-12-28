@@ -1,68 +1,14 @@
 {
-	"geode": "6.0.0",
-	"gd": {
-		"win": "2.2091",
-		"android": "2.2091",
-		"mac": "2.2091"
-	},
-	"version": "v1.0.0",
-	"id": "yourname.frameforge",
-	"name": "FrameForge",
-	"developer": "yourname",
-	"description": "Frame accurate macro recorder and replayer with automatic TPS and FPS detection, desync warnings, a macro library and click statistics. Progress is not saved while a macro plays.",
-	"settings": {
-		"enabled": {
-			"type": "bool",
-			"name": "Enabled",
-			"description": "Turn FrameForge on or off.",
-			"default": true
-		},
-		"show-hud": {
-			"type": "bool",
-			"name": "Status line",
-			"description": "Show mode, step, TPS and FPS at the top of the screen.",
-			"default": true
-		},
-		"safe-mode": {
-			"type": "bool",
-			"name": "Safe mode",
-			"description": "Do not save level progress while a macro is replaying. Keep this on.",
-			"default": true
-		},
-		"count-mode": {
-			"type": "string",
-			"name": "Step counting",
-			"description": "Which physics ticks count as one step. If replays desync, try another option and record again.",
-			"default": "Full ticks",
-			"one-of": ["Full ticks", "All ticks", "Last ticks"]
-		},
-		"check-interval": {
-			"type": "int",
-			"name": "Position check interval (steps)",
-			"description": "How often the player position is recorded for desync detection. 0 turns it off.",
-			"default": 30,
-			"min": 0,
-			"max": 600
-		},
-		"desync-tolerance": {
-			"type": "float",
-			"name": "Desync tolerance (units)",
-			"description": "How far the player may drift from the recording before a desync warning shows.",
-			"default": 8.0,
-			"min": 0.5,
-			"max": 200.0
-		},
-		"autosave-complete": {
-			"type": "bool",
-			"name": "Save when you beat the level",
-			"description": "Stop recording and save the macro automatically when you complete the level.",
-			"default": true
-		},
-		"stop-at-end": {
-			"type": "bool",
-			"name": "Stop replay at the end",
-			"description": "Give control back when the macro runs out.",
-			"default": true
-		}
-	}
+    "geode": "6.1.0",
+    "gd": {
+        "win": "2.2091",
+        "android": "2.2091",
+        "mac": "2.2091",
+        "ios": "2.2091"
+    },
+    "version": "v1.0.0",
+    "id": "player.macro-buff",
+    "name": "Macro Buff",
+    "developer": "Player",
+    "description": "Records your playtest path for level buffing."
 }
