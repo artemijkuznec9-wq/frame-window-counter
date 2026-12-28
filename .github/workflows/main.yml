@@ -1,40 +1,36 @@
-#include <Geode/Geode.hpp>
-#include <Geode/modify/LevelEditorLayer.hpp>
+name: Build Geode Mod
+on:
+  workflow_dispatch:
+  push:
 
-using namespace geode::prelude;
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-latest }
+          - { name: iOS, os: macos-latest, target: iOS }
+          - { name: Android32, os: ubuntu-latest, target: Android32 }
+          - { name: Android64, os: ubuntu-latest, target: Android64 }
+    name: ${{ matrix.config.name }}
+    runs-on: ${{ matrix.config.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: geode-sdk/build-geode-mod@main
+        with:
+          combine: true
+          target: ${{ matrix.config.target }}
 
-class $modify(BuffEditorLayer, LevelEditorLayer) {
-    struct Fields {
-        std::vector<CCPoint> path;
-        CCDrawNode* line = nullptr;
-    };
-
-    void onPlaytest() {
-        LevelEditorLayer::onPlaytest();
-
-        // стираем путь прошлой попытки
-        m_fields->path.clear();
-
-        if (!m_fields->line) {
-            auto line = CCDrawNode::create();
-            m_objectLayer->addChild(line, 1000);
-            m_fields->line = line;
-        }
-        m_fields->line->clear();
-    }
-
-    void postUpdate(float dt) {
-        LevelEditorLayer::postUpdate(dt);
-
-        if (m_playbackMode != PlaybackMode::Playing) return;
-        if (!m_player1 || !m_fields->line || m_player1->m_isDead) return;
-
-        CCPoint pos = m_player1->getPosition();
-        auto& path = m_fields->path;
-
-        if (!path.empty()) {
-            m_fields->line->drawSegment(path.back(), pos, 0.6f, {0.f, 1.f, 0.f, 1.f});
-        }
-        path.push_back(pos);
-    }
-};
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    needs: [build]
+    steps:
+      - uses: geode-sdk/build-geode-mod/combine@main
+        id: build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Build Output
+          path: ${{ steps.build.outputs.build-output }}
